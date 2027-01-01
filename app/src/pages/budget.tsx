@@ -1,7 +1,13 @@
-import React, { Suspense, useEffect, useMemo } from "react";
+import React, {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import type { NextPage } from "next";
 import Head from "next/head";
-import { useAtom, useSetAtom } from "jotai";
+import { useAtom } from "jotai";
 import moment from "moment";
 import { TransactionWithJoins } from "@paxol/api/src/types";
 import { Budget, Category } from "@paxol/db";
@@ -9,14 +15,8 @@ import { Budget, Category } from "@paxol/db";
 import { api } from "~/utils/api";
 import { BudgetCard } from "~/components/BudgetCard";
 import { AddBudgetDialog } from "~/components/BudgetDialogs/AddBudgetDialog";
-import {
-  BudgetDetailsDialog,
-  ShowBudgetDetailsAtom,
-} from "~/components/BudgetDialogs/BudgetDetailsDialog";
-import {
-  EditBudgetDialog,
-  EditBudgetItemAtom,
-} from "~/components/BudgetDialogs/EditBudgetDialog";
+import { BudgetDetailsDialog } from "~/components/BudgetDialogs/BudgetDetailsDialog";
+import { EditBudgetDialog } from "~/components/BudgetDialogs/EditBudgetDialog";
 import { fabAtom } from "~/components/FabContainer";
 import { Loader } from "~/components/Loader";
 import { PageLayout } from "~/components/PageLayout";
@@ -67,8 +67,12 @@ const BudgetsPage = () => {
     [getQuery.data, txsQuery.data],
   );
 
-  const setEditing = useSetAtom(EditBudgetItemAtom);
-  const setDetailsItem = useSetAtom(ShowBudgetDetailsAtom);
+  const [editOpen, setEditOpen] = useState(false);
+  const [toEdit, setToEdit] = useState<BudgetWithCategory>();
+  const closeEdit = useCallback(() => setEditOpen(false), []);
+
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [toShow, setToShow] = useState<BudgetWithCategory>();
 
   return (
     <>
@@ -81,10 +85,12 @@ const BudgetsPage = () => {
             type={el.type}
             value={el.value}
             onEditClick={() => {
-              setEditing(el);
+              setToEdit(el);
+              setEditOpen(true);
             }}
             onDetailsClick={() => {
-              setDetailsItem(el);
+              setToShow(el);
+              setDetailsOpen(true);
             }}
           />
         ))}
@@ -92,8 +98,12 @@ const BudgetsPage = () => {
         <AddBudgetDialog />
       </div>
 
-      <EditBudgetDialog />
-      <BudgetDetailsDialog />
+      <EditBudgetDialog item={toEdit} open={editOpen} onClose={closeEdit} />
+      <BudgetDetailsDialog
+        item={toShow}
+        open={detailsOpen}
+        onClose={() => setDetailsOpen(false)}
+      />
     </>
   );
 };

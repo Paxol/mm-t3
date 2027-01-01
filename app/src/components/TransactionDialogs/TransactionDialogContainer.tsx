@@ -1,9 +1,10 @@
-import React, { Fragment, useEffect } from "react";
+import React, { Fragment, useCallback, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { Dialog as HeadlessUIDialog, Transition } from "@headlessui/react";
 import { atom, useAtom } from "jotai";
 import moment from "moment";
 
+import { useSaveDialog } from "~/utils/useSaveDialog";
 import {
   AddEditTransaction,
   TransactionDialogData,
@@ -35,6 +36,9 @@ export const TransactionDialogContainer = () => {
   const [isOpen, setIsOpen] = useAtom(dialogOpenAtom);
   const [data, setData] = useAtom(dialogDataAtom);
   const searchParams = useSearchParams();
+  const dialog = useSaveDialog(
+    useCallback(() => setIsOpen(false), [setIsOpen]),
+  );
 
   useEffect(() => {
     const txTemplateString = searchParams.get("tx");
@@ -62,7 +66,7 @@ export const TransactionDialogContainer = () => {
         className="fixed inset-0 z-50 overflow-y-auto"
         static
         open={isOpen}
-        onClose={() => setIsOpen(false)}
+        onClose={dialog.dismiss}
       >
         <div className="min-h-screen px-4 text-center">
           <Transition.Child
@@ -98,13 +102,13 @@ export const TransactionDialogContainer = () => {
           >
             <div className="inline-block w-full max-w-md p-6 my-8 text-left align-middle transition-all transform bg-popover text-foreground shadow-xl rounded-2xl">
               {data?.type === "AddTransaction" && (
-                <AddEditTransaction {...data} />
+                <AddEditTransaction {...data} dialog={dialog} />
               )}
               {data?.type === "EditTransaction" && (
-                <AddEditTransaction {...data} />
+                <AddEditTransaction {...data} dialog={dialog} />
               )}
               {data?.type === "DeleteTransaction" && (
-                <DeleteTransaction {...data} />
+                <DeleteTransaction {...data} dialog={dialog} />
               )}
             </div>
           </Transition.Child>

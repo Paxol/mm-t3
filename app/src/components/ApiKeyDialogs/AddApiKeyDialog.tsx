@@ -1,11 +1,12 @@
-import { FC, useState } from "react";
+import { FC, useCallback, useState } from "react";
 import { useForm } from "react-hook-form";
-import { IoReload } from "react-icons/io5";
 import { MdAdd, MdCheck, MdContentCopy } from "react-icons/md";
 
 import { api } from "~/utils/api";
+import { useSaveDialog, type SaveDialog } from "~/utils/useSaveDialog";
 import { Dialog, DialogTitle } from "../Dialog";
 import { Input } from "../Input";
+import { SaveDialogFooter } from "../SaveDialogFooter";
 import { Select } from "../Select";
 import { TwButton } from "../TwButton";
 
@@ -16,49 +17,45 @@ type ApiKeyFormData = {
 
 export const AddApiKeyDialog: FC = () => {
   const [isOpen, setIsOpen] = useState(false);
-  // The key can't be read again, so don't lose it to a stray click or Esc
-  const [dismissable, setDismissable] = useState(true);
+  const [token, setToken] = useState<string>();
+
+  const close = useCallback(() => setIsOpen(false), []);
+  const dialog = useSaveDialog(close);
 
   return (
     <>
       <TwButton
         onClick={() => {
-          setDismissable(true);
+          setToken(undefined);
           setIsOpen(true);
         }}
       >
         <MdAdd className="mr-2 h-4 w-4" /> Crea chiave
       </TwButton>
 
-      <Dialog open={isOpen} onClose={() => dismissable && setIsOpen(false)}>
-        <AddApiKeyContent
-          onSubmit={() => setDismissable(false)}
-          onError={() => setDismissable(true)}
-          onClose={() => setIsOpen(false)}
-        />
+      <Dialog
+        open={isOpen}
+        // The key can't be read again, so don't lose it to a stray click or Esc
+        onClose={() => !token && dialog.dismiss()}
+      >
+        {token ? (
+          <NewApiKey token={token} onClose={close} />
+        ) : (
+          <ApiKeyForm dialog={dialog} onCreated={setToken} />
+        )}
       </Dialog>
     </>
   );
 };
 
-const AddApiKeyContent: FC<{
-  onSubmit: () => void;
-  onError: () => void;
-  onClose: () => void;
-}> = ({ onSubmit, onError, onClose }) => {
-  const ctx = api.useContext();
-  const add = api.apiKeys.add.useMutation({
-    onMutate: onSubmit,
-    onError,
-    onSuccess: () => {
-      ctx.apiKeys.get.invalidate();
-    },
-  });
+const ApiKeyForm: FC<{
+  dialog: SaveDialog;
+  onCreated: (token: string) => void;
+}> = ({ dialog, onCreated }) => {
+  const add = api.apiKeys.add.useMutation();
   const { register, handleSubmit, formState } = useForm<ApiKeyFormData>({
     defaultValues: { name: "", expiresInDays: 90 },
   });
-
-  if (add.data) return <NewApiKey token={add.data.token} onClose={onClose} />;
 
   return (
     <>
@@ -71,7 +68,12 @@ const AddApiKeyContent: FC<{
 
       <form
         className="pt-2 text-black dark:text-white"
-        onSubmit={handleSubmit((data) => add.mutate(data))}
+        onSubmit={handleSubmit((data) =>
+          dialog.save(
+            () => add.mutateAsync(data),
+            ({ token }) => onCreated(token),
+          ),
+        )}
       >
         <label htmlFor="api-key-name">
           <small>Nome</small>
@@ -105,28 +107,7 @@ const AddApiKeyContent: FC<{
           <option value="365">1 anno</option>
         </Select>
 
-        {add.isError && (
-          <p role="alert" className="mt-2">
-            Si è verificato un errore, riprova
-          </p>
-        )}
-
-        <div className="flex items-center justify-end gap-2 mt-2">
-          <TwButton
-            variant="secondary"
-            type="button"
-            disabled={add.isLoading}
-            onClick={onClose}
-          >
-            Annulla
-          </TwButton>
-          <TwButton disabled={add.isLoading}>
-            {add.isLoading && (
-              <IoReload className="mr-2 h-4 w-4 animate-spin" />
-            )}
-            Crea
-          </TwButton>
-        </div>
+        <SaveDialogFooter dialog={dialog} label="Crea" />
       </form>
     </>
   );

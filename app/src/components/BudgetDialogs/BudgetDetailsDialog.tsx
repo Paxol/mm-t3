@@ -1,5 +1,4 @@
 import React, { FC, Suspense, useEffect, useMemo, useState } from "react";
-import { atom, useAtomValue } from "jotai";
 import moment from "moment";
 import { Budget, Category } from "@paxol/db";
 
@@ -13,13 +12,19 @@ type BudgetWithCategory = Budget & {
   category: Category;
 };
 
-export const ShowBudgetDetailsAtom = atom<BudgetWithCategory | null>(null);
+type BudgetDetailsDialogProps = {
+  /** Keep it while the dialog closes, so that it doesn't empty out. */
+  item?: BudgetWithCategory;
+  open: boolean;
+  onClose: () => void;
+};
 
-export const BudgetDetailsDialog: FC = () => {
-  const [isOpen, setIsOpen] = useState(false);
-  const item = useAtomValue(ShowBudgetDetailsAtom);
-
-  const [periodOffset, setPeriodOffset] = useState(-1);
+export const BudgetDetailsDialog: FC<BudgetDetailsDialogProps> = ({
+  item,
+  open,
+  onClose,
+}) => {
+  const [periodOffset, setPeriodOffset] = useState(0);
   const [start, middle, end] = useMemo(() => {
     if (!item) return [moment().startOf("week").add(-1, "week"), moment().startOf("week"), moment().endOf("week")];
 
@@ -33,17 +38,13 @@ export const BudgetDetailsDialog: FC = () => {
   }, [item, periodOffset]);
 
   useEffect(() => {
-    if (item) setIsOpen(true);
-  }, [item]);
-
-  useEffect(() => {
-    setPeriodOffset(0);
-  }, [item?.id]);
+    if (open) setPeriodOffset(0);
+  }, [open]);
 
   if (!item) return null;
 
   return (
-    <Dialog open={isOpen} onClose={() => setIsOpen(false)}>
+    <Dialog open={open} onClose={onClose}>
       <DialogTitle
         className="text-lg font-medium leading-6 text-gray-900 dark:text-white"
         as="h3"

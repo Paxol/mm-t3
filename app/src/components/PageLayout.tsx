@@ -10,6 +10,7 @@ import { HiOutlineChartPie } from "react-icons/hi";
 import { RiArrowLeftRightLine, RiDashboard2Line } from "react-icons/ri";
 import { TbMoneybag } from "react-icons/tb";
 
+import { useSaveDialog } from "~/utils/useSaveDialog";
 import { Avatar, AvatarFallback, AvatarImage } from "./Avatar";
 import { Card } from "./Card";
 import { AddCategoryDialog } from "./CategoryDialogs/AddCategoryDialog";
@@ -198,11 +199,14 @@ const DialogManager = () => {
     () => setDialog((prev) => ({ ...prev, open: false })),
     [setDialog],
   );
+  const saveDialog = useSaveDialog(close);
 
   return (
-    <Dialog open={dialog.open} onClose={close}>
-      {dialog.type === "add-wallet" && <AddWalletDialog onClose={close} />}
-      {dialog.type === "add-category" && <AddCategoryDialog onClose={close} />}
+    <Dialog open={dialog.open} onClose={saveDialog.dismiss}>
+      {dialog.type === "add-wallet" && <AddWalletDialog dialog={saveDialog} />}
+      {dialog.type === "add-category" && (
+        <AddCategoryDialog dialog={saveDialog} />
+      )}
     </Dialog>
   );
 };

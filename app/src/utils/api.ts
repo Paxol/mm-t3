@@ -19,6 +19,11 @@ export const api = createTRPCNext<AppRouter>({
           queries: {
             suspense: true,
           },
+          mutations: {
+            // Fail when offline, instead of waiting for the connection with a
+            // dialog that can't be closed
+            networkMode: "always",
+          },
         },
       },
 
@@ -36,6 +41,17 @@ export const api = createTRPCNext<AppRouter>({
     };
   },
   ssr: false,
+
+  // Any mutation can change what any query returns (a transaction moves wallets,
+  // budgets, charts...), so refresh them all. Only those on screen are fetched.
+  unstable_overrides: {
+    useMutation: {
+      onSuccess: ({ originalFn, queryClient }) => {
+        void queryClient.invalidateQueries();
+        return originalFn();
+      },
+    },
+  },
 });
 
 /**
