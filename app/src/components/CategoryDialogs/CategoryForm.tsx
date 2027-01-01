@@ -46,7 +46,7 @@ export const CategoryForm: FC<
           checked={watch("atBalance")}
           onChange={({ target: { checked } }) => setValue("atBalance", checked)}
         >
-          Includi nei saldi
+          Includi nel tasso di risparmio
         </Checkbox>
       </div>
 

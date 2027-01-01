@@ -13,6 +13,7 @@ import { TransactionWithJoins } from "@paxol/api/src/types";
 import { Budget, Category } from "@paxol/db";
 
 import { api } from "~/utils/api";
+import { sumUp } from "~/utils/cashFlow";
 import { BudgetCard } from "~/components/BudgetCard";
 import { AddBudgetDialog } from "~/components/BudgetDialogs/AddBudgetDialog";
 import { BudgetDetailsDialog } from "~/components/BudgetDialogs/BudgetDetailsDialog";
@@ -114,28 +115,16 @@ const mapBudgetValues = (
 ) => {
   if (!budgets || !transactions) return;
 
-  const monthlySum = new Map<string, number>();
-  const weeklySum = new Map<string, number>();
-
-  const currentWeek = moment().startOf("week");
-
-  for (const tx of transactions) {
-    if (!tx.categoryId) continue;
-
-    if (currentWeek.isSameOrBefore(tx.date)) {
-      const current = weeklySum.get(tx.categoryId) ?? 0;
-      weeklySum.set(tx.categoryId, current + tx.amount);
-    }
-
-    const current = monthlySum.get(tx.categoryId) ?? 0;
-    monthlySum.set(tx.categoryId, current + tx.amount);
-  }
+  const month = sumUp(transactions).categories.out;
+  const week = sumUp(transactions, {
+    from: moment().startOf("week").toISOString(),
+    to: moment().endOf("week").toISOString(),
+  }).categories.out;
 
   return budgets.map((b) => ({
     ...b,
     value:
-      b.type === "MONTHLY"
-        ? monthlySum.get(b.categoryId) ?? 0
-        : weeklySum.get(b.categoryId) ?? 0,
+      (b.type === "MONTHLY" ? month : week).find((c) => c.id === b.categoryId)
+        ?.value ?? 0,
   }));
 };

@@ -4,7 +4,7 @@ import Head from "next/head";
 import { useAtom } from "jotai";
 
 import { api } from "~/utils/api";
-import { groupTransacionsByCategory } from "~/utils/groupTransacionsByCategory";
+import { sumUp } from "~/utils/cashFlow";
 import { Card } from "~/components/Card";
 import { fabAtom } from "~/components/FabContainer";
 import { SavingRate } from "~/components/Graphs/SavingRate";
@@ -48,28 +48,26 @@ export default Grafici;
 const GraphsCard = () => {
   const { from, to } = usePeriod();
 
-  const [{ data: transactions }, { data: categories }] = api.useQueries((t) => [
-    t.transactions.getRange({ from, to }),
-    t.categories.get(),
-  ]);
+  const { data: transactions } = api.transactions.getRange.useQuery({
+    from,
+    to,
+  });
 
-  const transactionByCategory = useMemo(
-    () => groupTransacionsByCategory(transactions, categories),
-    [transactions, categories],
+  const cashFlow = useMemo(
+    () => transactions && sumUp(transactions),
+    [transactions],
   );
 
-  if (!categories) return null;
+  if (!cashFlow) return null;
 
   return (
     <div className="flex flex-col space-y-4">
       <div className="flex flex-col lg:flex-row gap-4">
         <div className="lg:flex-grow">
-          <TransactionsPerCategoryCard
-            transactionByCategory={transactionByCategory}
-          />
+          <TransactionsPerCategoryCard categories={cashFlow.categories} />
         </div>
         <div className="hidden lg:flex flex-col gap-4">
-          <SavingRate transactionByCategory={transactionByCategory} />
+          <SavingRate saving={cashFlow.saving} />
           <FlowCard
             className="hidden lg:flex min-h-[25rem] min-w-[25rem]"
             transactions={transactions}
@@ -89,7 +87,7 @@ const GraphsCard = () => {
           />
         </div>
         <div>
-          <SavingRate transactionByCategory={transactionByCategory} />
+          <SavingRate saving={cashFlow.saving} />
         </div>
       </div>
 

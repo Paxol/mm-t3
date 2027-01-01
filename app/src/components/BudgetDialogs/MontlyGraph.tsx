@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 import { TransactionWithJoins } from "@paxol/api/src/types";
 
+import { runningTotals } from "~/utils/cashFlow";
 import {
   ChartContainer,
   ChartTooltip,
@@ -16,6 +17,13 @@ export function MontlyGraph(props: {
   budget: number;
 }) {
   const data = useChartData(props);
+
+  // A line needs two points: on the first day of a period, draw a dot instead.
+  // Without animation, as recharts can leave the dot hidden waiting for its end
+  const dotIfOneDay = (line: "current" | "previous") =>
+    data.filter((day) => day[line] !== undefined).length === 1
+      ? { dot: true, isAnimationActive: false }
+      : { dot: false };
 
   return (
     <ChartContainer
@@ -66,9 +74,7 @@ export function MontlyGraph(props: {
           dataKey="current"
           stroke="#fb2c36"
           strokeWidth={2}
-          dot={false}
-          // dot={{ r: 4 }}
-          // activeDot={{ r: 6 }}
+          {...dotIfOneDay("current")}
         />
 
         {/* Budget line (dotted) */}
@@ -88,7 +94,7 @@ export function MontlyGraph(props: {
           stroke="#e88c30"
           strokeWidth={2}
           strokeDasharray="3 3"
-          dot={false}
+          {...dotIfOneDay("previous")}
         />
       </LineChart>
     </ChartContainer>
@@ -102,51 +108,28 @@ function useChartData(props: {
   end: moment.Moment;
   budget: number;
 }) {
-  const data = useMemo(() => {
-    const firstPeriodDays = props.middle.diff(props.start, "days");
-    const lastPeriodDays = props.end.diff(props.middle, "days");
+  return useMemo(() => {
+    const previous = runningTotals(props.data, {
+      from: props.start.toISOString(),
+      to: props.middle.clone().subtract(1, "millisecond").toISOString(),
+    });
+    const current = runningTotals(props.data, {
+      from: props.middle.toISOString(),
+      to: props.end.toISOString(),
+    });
 
-    const days = Math.max(firstPeriodDays, lastPeriodDays);
-
-    const firstPeriodTransactions = props.data.filter((t) =>
-      props.middle.isAfter(t.date),
+    const days = Math.max(
+      props.middle.diff(props.start, "days"),
+      // `end` is the last instant of the period, not the start of the next one
+      props.end.diff(props.middle, "days") + 1,
     );
-    const lastPeriodTransactions = props.data.filter((t) =>
-      props.middle.isSameOrBefore(t.date),
-    );
 
-    const data = [] as {
-      day: number;
-      previous: number;
-      current: number;
-      budget: number;
-    }[];
-
-    for (let i = 0; i < days; i++) {
-      const dateFirst = props.start.clone().add(i, "days");
-      const dateLast = props.middle.clone().add(i, "days");
-      let firstPeriodTransactionAmount = firstPeriodTransactions
-        .filter((t) => dateFirst.isSame(t.date, "day"))
-        .reduce((a, b) => a + b.amount, 0);
-      let lastPeriodTransactionAmount = lastPeriodTransactions
-        .filter((t) => dateLast.isSame(t.date, "day"))
-        .reduce((a, b) => a + b.amount, 0);
-
-      if (i > 0) {
-        firstPeriodTransactionAmount += data.at(i - 1)?.previous ?? 0;
-        lastPeriodTransactionAmount += data.at(i - 1)?.current ?? 0;
-      }
-
-      data.push({
-        day: i + 1,
-        previous: firstPeriodTransactionAmount,
-        current: lastPeriodTransactionAmount,
-        budget: props.budget,
-      });
-    }
-
-    return data;
+    // Each line ends with its period, or today
+    return Array.from({ length: days }, (_, i) => ({
+      day: i + 1,
+      previous: previous[i]?.expenses,
+      current: current[i]?.expenses,
+      budget: props.budget,
+    }));
   }, [props.data, props.start, props.middle, props.end, props.budget]);
-
-  return data;
 }
