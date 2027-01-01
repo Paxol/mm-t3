@@ -5,7 +5,7 @@ import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { Session } from "next-auth";
 import { useSession } from "next-auth/react";
 import { BiWalletAlt } from "react-icons/bi";
-import { BsTag } from "react-icons/bs";
+import { BsKey, BsTag } from "react-icons/bs";
 import { HiOutlineChartPie } from "react-icons/hi";
 import { RiArrowLeftRightLine, RiDashboard2Line } from "react-icons/ri";
 import { TbMoneybag } from "react-icons/tb";
@@ -179,6 +179,11 @@ const Profile: FC<Partial<Session["user"]>> = ({ name, image, email }) => {
             {/* <TwButton variant="ghost" className="justify-start" onClick={() => setDialog({type: "none", open: true})}>
               <MdEdit className="mr-2 h-4 w-4" /> Modifica Categoria
             </TwButton> */}
+            <TwButton variant="ghost" className="justify-start" asChild>
+              <Link href="/api-keys">
+                <BsKey className="mr-2 h-4 w-4" /> Chiavi API
+              </Link>
+            </TwButton>
           </div>
         </Card>
       </PopoverContent>
