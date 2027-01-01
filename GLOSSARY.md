@@ -26,3 +26,7 @@ _Avoid_: Balance (that is the money in a **Wallet**)
 
 **Saving rate** (UI: _tasso di risparmio_):
 The part of the income that was not spent. The user can leave a category out of it, which changes nothing else.
+
+**Budget** (UI: _budget_):
+The most a user wants to spend on a category in each week, from Monday to Sunday, or in each calendar month.
+_Avoid_: Limit, plan

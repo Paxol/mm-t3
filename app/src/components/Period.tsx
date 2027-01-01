@@ -1,7 +1,9 @@
-import { FC, useMemo, useSyncExternalStore } from "react";
+import { FC, useMemo } from "react";
 import dayjs from "dayjs";
 import { atom, useAtomValue, useSetAtom } from "jotai";
 import Datepicker from "react-tailwindcss-datepicker";
+
+import { useToday } from "~/utils/useToday";
 
 /** First and last instant of the days being looked at, as ISO strings. */
 export type Period = { from: string; to: string };
@@ -14,26 +16,10 @@ export type Period = { from: string; to: string };
  */
 const pickedAtom = atom<{ period: Period | null }>({ period: null });
 
-const startOfCurrentMonth = () => dayjs().startOf("month").toISOString();
-
-// The month can end while the app is in the background
-function onReturnToApp(callback: () => void) {
-  window.addEventListener("focus", callback);
-  document.addEventListener("visibilitychange", callback);
-  return () => {
-    window.removeEventListener("focus", callback);
-    document.removeEventListener("visibilitychange", callback);
-  };
-}
-
 /** The selected period: what the user picked, otherwise the current month. */
 export function usePeriod(): Period {
   const picked = useAtomValue(pickedAtom);
-  const month = useSyncExternalStore(
-    onReturnToApp,
-    startOfCurrentMonth,
-    startOfCurrentMonth,
-  );
+  const month = dayjs(useToday()).startOf("month").toISOString();
 
   return useMemo(
     () =>
@@ -63,6 +49,7 @@ export const PeriodPicker: FC = () => {
       useRange={false}
       value={value}
       i18n="it"
+      startWeekOn="mon"
       separator="→"
       inputClassName="relative transition-all duration-300 py-2.5 pl-4 pr-14 w-full border-gray-300 dark:border-slate-600 rounded-lg tracking-wide font-light text-sm placeholder-gray-400 bg-input text-foreground focus:ring disabled:opacity-40 disabled:cursor-not-allowed focus:border-blue-500 focus:ring-blue-500/20 font-normal"
       toggleClassName="absolute right-0 h-full px-3 text-gray-400 focus:outline-none disabled:opacity-40 disabled:cursor-not-allowed"
