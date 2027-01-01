@@ -18,6 +18,13 @@ export function MontlyGraph(props: {
 }) {
   const data = useChartData(props);
 
+  // A line needs two points: on the first day of a period, draw a dot instead.
+  // Without animation, as recharts can leave the dot hidden waiting for its end
+  const dotIfOneDay = (line: "current" | "previous") =>
+    data.filter((day) => day[line] !== undefined).length === 1
+      ? { dot: true, isAnimationActive: false }
+      : { dot: false };
+
   return (
     <ChartContainer
       config={{
@@ -67,9 +74,7 @@ export function MontlyGraph(props: {
           dataKey="current"
           stroke="#fb2c36"
           strokeWidth={2}
-          dot={false}
-          // dot={{ r: 4 }}
-          // activeDot={{ r: 6 }}
+          {...dotIfOneDay("current")}
         />
 
         {/* Budget line (dotted) */}
@@ -89,7 +94,7 @@ export function MontlyGraph(props: {
           stroke="#e88c30"
           strokeWidth={2}
           strokeDasharray="3 3"
-          dot={false}
+          {...dotIfOneDay("previous")}
         />
       </LineChart>
     </ChartContainer>
