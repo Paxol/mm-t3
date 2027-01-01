@@ -3,10 +3,7 @@ import Head from "next/head";
 import { download, generateCsv, mkConfig } from "export-to-csv";
 
 import { api } from "~/utils/api";
-import {
-  CategoryWithTransactions,
-  groupTransacionsByCategory,
-} from "~/utils/groupTransacionsByCategory";
+import { sumUp, type CategoryTotal } from "~/utils/cashFlow";
 import { Button } from "~/components/Button";
 import { Card } from "~/components/Card";
 import { Loader } from "~/components/Loader";
@@ -38,30 +35,30 @@ export default function Export() {
 function ExportContent() {
   const { from, to } = usePeriod();
 
-  const [{ data: transactions }, { data: categories }] = api.useQueries((t) => [
-    t.transactions.getRange({ from, to }),
-    t.categories.get(),
-  ]);
+  const { data: transactions } = api.transactions.getRange.useQuery({
+    from,
+    to,
+  });
 
-  const transactionByCategory = useMemo(
-    () => groupTransacionsByCategory(transactions, categories),
-    [transactions, categories],
+  const expenses = useMemo(
+    () => transactions && sumUp(transactions).categories.out,
+    [transactions],
   );
 
-  if (!transactions || !categories) return null;
+  if (!expenses) return null;
 
   return (
     <>
       <Button
         onClick={() => {
-          generateFullTransactionsCsv(transactionByCategory.out);
+          generateFullTransactionsCsv(expenses);
         }}
       >
         Export CSV with all transactions grouped by category
       </Button>
       <Button
         onClick={() => {
-          generateTotalsByCategoryCsv(transactionByCategory.out);
+          generateTotalsByCategoryCsv(expenses);
         }}
       >
         Export CSV with the sum of transactions grouped by category
@@ -70,7 +67,7 @@ function ExportContent() {
   );
 }
 
-function generateFullTransactionsCsv(categories: CategoryWithTransactions[]) {
+function generateFullTransactionsCsv(categories: CategoryTotal[]) {
   const toExport = categories.flatMap((category) =>
     category.transactions.map((tx) => ({
       ...tx,
@@ -89,7 +86,7 @@ function downloadCsv(toExport: any) {
   download(csvConfig)(csv);
 }
 
-function generateTotalsByCategoryCsv(categories: CategoryWithTransactions[]) {
+function generateTotalsByCategoryCsv(categories: CategoryTotal[]) {
   const toExport = categories.map((c) => ({
     id: c.id,
     name: c.name,

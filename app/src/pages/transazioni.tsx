@@ -14,6 +14,7 @@ import { TransactionWithJoins } from "@paxol/api/src/types";
 import { Category } from "@paxol/db";
 
 import { api } from "~/utils/api";
+import { sumUp } from "~/utils/cashFlow";
 import { Card } from "~/components/Card";
 import { Checkbox } from "~/components/Checkbox";
 import { fabAtom } from "~/components/FabContainer";
@@ -29,15 +30,6 @@ import {
   dialogOpenAtom,
 } from "~/components/TransactionDialogs/TransactionDialogContainer";
 import { cn } from "~/lib/utils";
-
-function sumTransactionsAmount(transactions: TransactionWithJoins[]): number {
-  let somma = 0;
-  transactions.forEach((t) => {
-    const amount = Number(t.amount);
-    somma += t.type === "o" ? -amount : t.type === "i" ? amount : 0;
-  });
-  return somma;
-}
 
 function getDailyTransactionsArray(
   transactions?: TransactionWithJoins[],
@@ -290,10 +282,7 @@ const DailyTransactions: FC<{
 
   const [open, setOpen] = useState(true);
 
-  const somma = useMemo(
-    () => sumTransactionsAmount(transactions),
-    [transactions],
-  );
+  const { net } = useMemo(() => sumUp(transactions), [transactions]);
 
   const handleTxClick = useCallback(
     (t: TransactionWithJoins) => {
@@ -340,7 +329,7 @@ const DailyTransactions: FC<{
         )}
       >
         <p>{date.split("-").reverse().join("/")}</p>
-        <p>∑ {somma.toFixed(2)}</p>
+        <p>∑ {net.toFixed(2)}</p>
       </div>
 
       <div
