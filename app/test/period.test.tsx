@@ -158,8 +158,9 @@ describe("the selected period", () => {
     expect(inputText()).toBe("01/01/2027 → 31/01/2027");
 
     pickDays("10", "12");
+    // Gennaio 11 was already there, so wait for the other one to go
+    await waitFor(() => expect(screen.queryByText("Gennaio 5")).toBeNull());
     await screen.findByText("Gennaio 11");
-    expect(screen.queryByText("Gennaio 5")).toBeNull();
     expect(requested).toEqual([
       "2027-01-01 2027-01-31",
       "2027-01-10 2027-01-12",
@@ -199,6 +200,12 @@ describe("the selected period", () => {
     await screen.findByText("Febbraio 1");
     expect(screen.queryByText("Gennaio 5")).toBeNull();
     expect(inputText()).toBe("01/02/2027 → 28/02/2027");
+  });
+
+  it("is picked from weeks that start on Monday", async () => {
+    open("Transazioni");
+    await screen.findByText("Gennaio 5");
+    expect(document.body.textContent).toMatch(/LunMarMerGioVenSabDom/);
   });
 });
 

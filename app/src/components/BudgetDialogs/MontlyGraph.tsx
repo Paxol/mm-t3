@@ -1,21 +1,24 @@
 import { useMemo } from "react";
+import dayjs from "dayjs";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 import { TransactionWithJoins } from "@paxol/api/src/types";
 
 import { runningTotals } from "~/utils/cashFlow";
+import type { Period } from "~/components/Period";
 import {
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
 } from "~/components/ui/chart";
 
-export function MontlyGraph(props: {
+type MontlyGraphProps = {
   data: TransactionWithJoins[];
-  start: moment.Moment;
-  middle: moment.Moment;
-  end: moment.Moment;
+  current: Period;
+  previous: Period;
   budget: number;
-}) {
+};
+
+export function MontlyGraph(props: MontlyGraphProps) {
   const data = useChartData(props);
 
   // A line needs two points: on the first day of a period, draw a dot instead.
@@ -101,35 +104,23 @@ export function MontlyGraph(props: {
   );
 }
 
-function useChartData(props: {
-  data: TransactionWithJoins[];
-  start: moment.Moment;
-  middle: moment.Moment;
-  end: moment.Moment;
-  budget: number;
-}) {
+function useChartData({ data, current, previous, budget }: MontlyGraphProps) {
   return useMemo(() => {
-    const previous = runningTotals(props.data, {
-      from: props.start.toISOString(),
-      to: props.middle.clone().subtract(1, "millisecond").toISOString(),
-    });
-    const current = runningTotals(props.data, {
-      from: props.middle.toISOString(),
-      to: props.end.toISOString(),
-    });
-
-    const days = Math.max(
-      props.middle.diff(props.start, "days"),
-      // `end` is the last instant of the period, not the start of the next one
-      props.end.diff(props.middle, "days") + 1,
-    );
+    const currentTotals = runningTotals(data, current);
+    const previousTotals = runningTotals(data, previous);
 
     // Each line ends with its period, or today
-    return Array.from({ length: days }, (_, i) => ({
-      day: i + 1,
-      previous: previous[i]?.expenses,
-      current: current[i]?.expenses,
-      budget: props.budget,
-    }));
-  }, [props.data, props.start, props.middle, props.end, props.budget]);
+    return Array.from(
+      { length: Math.max(daysIn(current), daysIn(previous)) },
+      (_, i) => ({
+        day: i + 1,
+        previous: previousTotals[i]?.expenses,
+        current: currentTotals[i]?.expenses,
+        budget,
+      }),
+    );
+  }, [data, current, previous, budget]);
 }
+
+// `to` is the last instant of the period, not the start of the next one
+const daysIn = ({ from, to }: Period) => dayjs(to).diff(from, "day") + 1;

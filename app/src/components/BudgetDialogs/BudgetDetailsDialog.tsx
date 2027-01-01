@@ -1,12 +1,14 @@
 import React, { FC, Suspense, useEffect, useMemo, useState } from "react";
-import moment from "moment";
+import dayjs from "dayjs";
 import { Budget, Category } from "@paxol/db";
 
 import { api } from "~/utils/api";
+import { budgetPeriod } from "~/utils/budgetPeriod";
+import { useToday } from "~/utils/useToday";
+import { MontlyGraph } from "~/components/BudgetDialogs/MontlyGraph";
 import { Dialog, DialogTitle } from "~/components/Dialog";
 import { Loader } from "~/components/Loader";
 import { TwButton } from "~/components/TwButton";
-import { MontlyGraph } from "~/components/BudgetDialogs/MontlyGraph";
 
 type BudgetWithCategory = Budget & {
   category: Category;
@@ -25,17 +27,6 @@ export const BudgetDetailsDialog: FC<BudgetDetailsDialogProps> = ({
   onClose,
 }) => {
   const [periodOffset, setPeriodOffset] = useState(0);
-  const [start, middle, end] = useMemo(() => {
-    if (!item) return [moment().startOf("week").add(-1, "week"), moment().startOf("week"), moment().endOf("week")];
-
-    const period = item.type === "MONTHLY" ? "month" : "week";
-
-    const start = moment().startOf(period).add(periodOffset - 1, period).startOf(period);
-    const middle = moment().startOf(period).add(periodOffset, period).startOf(period);
-    const end = moment().endOf(period).add(periodOffset, period).endOf(period);
-
-    return [start, middle, end];
-  }, [item, periodOffset]);
 
   useEffect(() => {
     if (open) setPeriodOffset(0);
@@ -53,7 +44,12 @@ export const BudgetDetailsDialog: FC<BudgetDetailsDialogProps> = ({
       </DialogTitle>
 
       <Suspense fallback={<Loader className="mt-16" />}>
-        <BudgetDetailsContent item={item} start={start} middle={middle} end={end} budget={item.amount} onPreviousClick={() => setPeriodOffset(prev => prev - 1)} onNextClick={() => setPeriodOffset(prev => prev + 1)} />
+        <BudgetDetailsContent
+          item={item}
+          periodOffset={periodOffset}
+          onPreviousClick={() => setPeriodOffset((prev) => prev - 1)}
+          onNextClick={() => setPeriodOffset((prev) => prev + 1)}
+        />
       </Suspense>
     </Dialog>
   );
@@ -61,19 +57,28 @@ export const BudgetDetailsDialog: FC<BudgetDetailsDialogProps> = ({
 
 function BudgetDetailsContent(props: {
   item: BudgetWithCategory;
-  start: moment.Moment;
-  middle: moment.Moment;
-  end: moment.Moment;
-  budget: number;
+  /** 0 is the current week or month, -1 the one before. */
+  periodOffset: number;
 
   onPreviousClick: () => void;
   onNextClick: () => void;
 }) {
+  const { type } = props.item;
+  const today = useToday();
+  const current = useMemo(
+    () => budgetPeriod(type, today, props.periodOffset),
+    [type, today, props.periodOffset],
+  );
+  const previous = useMemo(
+    () => budgetPeriod(type, today, props.periodOffset - 1),
+    [type, today, props.periodOffset],
+  );
+
   const { data } = api.transactions.getRange.useQuery(
     {
       categories: [props.item.category.id],
-      from: props.start.toISOString(),
-      to: props.end.toISOString(),
+      from: previous.from,
+      to: current.to,
     },
     { suspense: true },
   );
@@ -83,12 +88,20 @@ function BudgetDetailsContent(props: {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex-1">
-        <MontlyGraph data={data} start={props.start} middle={props.middle} end={props.end} budget={props.budget} />
+        <MontlyGraph
+          data={data}
+          current={current}
+          previous={previous}
+          budget={props.item.amount}
+        />
       </div>
 
       <div className="flex justify-between items-center">
         <TwButton onClick={props.onPreviousClick}>{"<-"}</TwButton>
-        <span>{props.start.format("DD/MM")} - {props.end.format("DD/MM")}</span>
+        <span>
+          {dayjs(current.from).format("DD/MM")} -{" "}
+          {dayjs(current.to).format("DD/MM")}
+        </span>
         <TwButton onClick={props.onNextClick}>{"->"}</TwButton>
       </div>
     </div>
