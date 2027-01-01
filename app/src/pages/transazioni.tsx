@@ -48,21 +48,24 @@ function getDailyTransactionsArray(
   return [...map].sort(([a], [b]) => (b > a ? 1 : -1));
 }
 
+/** A transfer belongs to both its wallets, so one of them is enough to show it. */
+function touchesShownWallet(t: TransactionWithJoins, hidden: Set<string>) {
+  // An empty set hides every wallet
+  if (hidden.size === 0) return false;
+
+  // Older versions could leave a walletTo on expenses: it means nothing there
+  const wallets = t.type === "t" ? [t.wallet, t.walletTo] : [t.wallet];
+
+  // Archived wallets have no checkbox, so they are never among the chosen ones
+  return wallets.some((w) => w?.deleted === false && !hidden.has(w.id));
+}
+
 function applyFilters(
   txs: TransactionWithJoins[] | undefined,
   filters: Filters,
 ) {
   return txs?.filter((t) => {
-    if (
-      filters.wallets &&
-      (filters.wallets.size === 0 || filters.wallets.has(t.walletId ?? ""))
-    )
-      return false;
-    if (
-      t.walletToId &&
-      filters.wallets &&
-      (filters.wallets.size === 0 || filters.wallets?.has(t.walletToId))
-    )
+    if (filters.wallets && !touchesShownWallet(t, filters.wallets))
       return false;
 
     if (t.type === "t" && filters.transfer !== undefined) return false;
@@ -85,7 +88,7 @@ function applyFilters(
     if (filters.text != "") {
       const txt = `${t.description} ${t.amount} ${t.wallet?.name ?? ""}  ${
         t.walletTo?.name ?? ""
-      } ${t.category?.name}`.toLocaleLowerCase();
+      } ${t.category?.name ?? ""}`.toLocaleLowerCase();
       if (!txt.includes(filters.text.toLocaleLowerCase())) return false;
     }
 
@@ -385,7 +388,7 @@ const Filters = () => {
           <PeriodPicker />
         </div>
         <button className="flex-none" onClick={() => setShowAll(!showAll)}>
-          <BsFilter className="text-white w-5 h-5" />
+          <BsFilter className="text-foreground w-5 h-5" />
         </button>
       </div>
 
