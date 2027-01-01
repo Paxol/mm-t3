@@ -1,4 +1,10 @@
 {
   "extends": "../../tsconfig.json",
-  "include": ["src", "index.ts", "transformer.ts"]
+  "compilerOptions": {
+    "paths": {
+      // Its types are only reachable through "exports", which this moduleResolution ignores
+      "embedded-postgres": ["../../node_modules/embedded-postgres/dist"]
+    }
+  },
+  "include": ["src", "test", "index.ts", "transformer.ts", "vitest.config.ts"]
 }

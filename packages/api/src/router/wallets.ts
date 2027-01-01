@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Wallet } from "@paxol/db";
 
+import { openWallet } from "../ledger";
 import { createTRPCRouter, protectedProcedure } from "../trpc";
 
 export const walletsRouter = createTRPCRouter({
@@ -33,14 +34,7 @@ export const walletsRouter = createTRPCRouter({
         initialValue: z.number(),
       }),
     )
-    .mutation(async ({ ctx, input }) => {
-      return await ctx.prisma.wallet.create({
-        data: {
-          ...input,
-          currentValue: input.initialValue,
-          deleted: false,
-          userid: ctx.session.user.id,
-        },
-      });
-    }),
+    .mutation(({ ctx, input }) =>
+      openWallet(ctx.prisma, ctx.session.user.id, input),
+    ),
 });

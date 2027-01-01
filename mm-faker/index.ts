@@ -2,6 +2,10 @@ import confirm from "@inquirer/confirm";
 import select from "@inquirer/select";
 import { z } from "zod";
 import { fake, install, seed } from "zod-schema-faker";
+import {
+  recordTransactions,
+  type TransactionInput,
+} from "@paxol/api/src/ledger";
 import { PrismaClient } from "@paxol/db";
 
 async function App() {
@@ -54,46 +58,30 @@ async function App() {
 
   seed(totalTx);
 
-  const txs = [];
+  const txs: TransactionInput[] = [];
   for (let i = 0; i < totalTx; i++) {
-    let type: "i" | "o" | "t";
-    let categoryId = undefined;
-    let walletToId = undefined;
-    
     const walletId = wallets[Math.floor(Math.random() * wallets.length)]!.id;
+
+    const { date, ...faked } = fake(fakerSchema);
+    const common = { ...faked, walletId, date: date.toISOString() };
 
     const random = Math.random();
     if (random < 0.4) {
-      type = "i";
-      categoryId = inCategories[Math.floor(Math.random() * inCategories.length)]!.id;
+      const categoryId = inCategories[Math.floor(Math.random() * inCategories.length)]!.id;
+      txs.push({ ...common, type: "i", categoryId });
     } else if (random < 0.8) {
-      type = "o";
-      categoryId = outCategories[Math.floor(Math.random() * inCategories.length)]!.id;
+      const categoryId = outCategories[Math.floor(Math.random() * outCategories.length)]!.id;
+      txs.push({ ...common, type: "o", categoryId });
     } else {
-      type = "t";
       const otherWallets = wallets.filter(w => w.id != walletId);
-      walletToId = otherWallets[Math.floor(Math.random() * otherWallets.length)]!.id;
+      const walletToId = otherWallets[Math.floor(Math.random() * otherWallets.length)]!.id;
+      txs.push({ ...common, type: "t", walletToId });
     }
-
-    const {date, ...faked} = fake(fakerSchema);
-
-    const tx = {
-      categoryId,
-      walletToId,
-      type,
-      walletId,
-      date: date.toISOString(),
-      ...faked,
-    } satisfies InputTx;
-
-    txs.push(tx);
   }
 
   console.log(`Generated ${txs.length} transactions, saving to the database...`);
 
-  for (const tx of txs) {
-    await createTx({ prisma, userId: selectedUserId, input: tx });
-  }
+  await recordTransactions(prisma, selectedUserId, txs);
 
   console.log("Done!");
 }
@@ -106,75 +94,4 @@ async function App() {
 
 function startOfMonth(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), 1);
-}
-
-// boh
-
-type InputTx = {
-  id?: string;
-  amount: number;
-  date: string;
-  description: string;
-  walletId: string;
-  type: "t" | "i" | "o";
-  walletToId?: string;
-  categoryId?: string;
-}
-
-type CreateParams = {
-  prisma: PrismaClient;
-  userId: string;
-  input: InputTx;
-};
-
-export async function createTx({ input, prisma, userId }: CreateParams) {
-  let walletAmount = 0;
-  let walletToAmount: number | null = null;
-
-  const wallet = await prisma.wallet.findFirstOrThrow({
-    where: {
-      id: input.walletId,
-      userid: userId,
-    },
-  });
-
-  const walletTo =
-    input.type === "t"
-      ? await prisma.wallet.findFirstOrThrow({
-          where: {
-            id: input.walletToId ?? "",
-            userid: userId,
-          },
-        })
-      : null;
-
-  const amountDiff = input.type === "i" ? input.amount : -input.amount;
-
-  walletAmount = wallet.currentValue + amountDiff;
-  walletToAmount = walletTo ? walletTo.currentValue - amountDiff : null;
-
-  const prismaActions = [
-    prisma.transaction.create({
-      data: {
-        ...input,
-        future: false,
-        userid: userId,
-      },
-    }),
-
-    prisma.wallet.update({
-      data: { currentValue: walletAmount },
-      where: { id: input.walletId },
-    }),
-  ];
-
-  if (input.type == "t" && input.walletToId && walletToAmount !== null)
-    prismaActions.push(
-      prisma.wallet.update({
-        data: { currentValue: walletToAmount },
-        where: { id: input.walletToId },
-      }),
-    );
-
-  await prisma.$transaction(prismaActions);
 }

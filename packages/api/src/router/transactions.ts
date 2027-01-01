@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { Prisma } from "@paxol/db";
 
-import { createManyTx, createTx } from "../handlers/transactions/create";
-import { deleteTx } from "../handlers/transactions/delete";
-import { updateTx } from "../handlers/transactions/update";
+import {
+  changeTransaction,
+  recordTransactions,
+  removeTransaction,
+} from "../ledger";
 import { createTRPCRouter, protectedProcedure } from "../trpc";
 import { TransactionWithJoins } from "../types";
 
@@ -62,13 +64,9 @@ export const transactionsRouter = createTRPCRouter({
         items: txValidator.array(),
       }),
     )
-    .mutation(async ({ ctx, input }) => {
-      await createManyTx({
-        prisma: ctx.prisma,
-        userId: ctx.session.user.id,
-        input: input.items,
-      });
-    }),
+    .mutation(({ ctx, input }) =>
+      recordTransactions(ctx.prisma, ctx.session.user.id, input.items),
+    ),
 
   update: protectedProcedure
     .input(
@@ -79,28 +77,20 @@ export const transactionsRouter = createTRPCRouter({
         .and(txValidator),
     )
     .mutation(({ ctx, input }) =>
-      updateTx({
-        prisma: ctx.prisma,
-        userId: ctx.session.user.id,
-        input,
-      }),
+      changeTransaction(ctx.prisma, ctx.session.user.id, input.id, input),
     ),
 
-  create: protectedProcedure.input(txValidator).mutation(({ ctx, input }) => {
-    return createTx({
-      prisma: ctx.prisma,
-      userId: ctx.session.user.id,
-      input,
-    });
-  }),
+  create: protectedProcedure
+    .input(txValidator)
+    .mutation(({ ctx, input }) =>
+      recordTransactions(ctx.prisma, ctx.session.user.id, [input]),
+    ),
 
-  delete: protectedProcedure.input(z.string()).mutation(({ ctx, input }) =>
-    deleteTx({
-      prisma: ctx.prisma,
-      userId: ctx.session.user.id,
-      txId: input,
-    }),
-  ),
+  delete: protectedProcedure
+    .input(z.string())
+    .mutation(({ ctx, input }) =>
+      removeTransaction(ctx.prisma, ctx.session.user.id, input),
+    ),
 
   getMonthlyComparison: protectedProcedure
     .input(
