@@ -1,14 +1,15 @@
 import React, { FC, useEffect, useMemo } from "react";
 import type { NextPage } from "next";
 import Head from "next/head";
+import dayjs from "dayjs";
 import { useAtom } from "jotai";
-import moment from "moment";
 import { BsPiggyBank } from "react-icons/bs";
 import { IoCashOutline } from "react-icons/io5";
 import { RiArrowLeftDownLine, RiArrowRightUpLine } from "react-icons/ri";
-import type { Category, Wallet } from "@paxol/db";
+import type { Wallet } from "@paxol/db";
 
 import { api } from "~/utils/api";
+import { sumUp } from "~/utils/cashFlow";
 import { cn } from "~/utils/cn";
 import { fabAtom } from "~/components/FabContainer";
 import { PageLayout } from "~/components/PageLayout";
@@ -19,32 +20,6 @@ import {
   dialogActionAtom,
 } from "~/components/TransactionDialogs/TransactionDialogContainer";
 import { Card } from "../components/Card";
-
-type TransactionWithCategory = {
-  type: string;
-  date: Date;
-  category: Category | null;
-  id: string;
-  amount: number;
-  description: string;
-  future: boolean;
-};
-
-function getMonthEarningAndExpenses(
-  transactions: TransactionWithCategory[],
-): [number, number] {
-  let earnings = 0,
-    expenses = 0;
-
-  transactions.forEach((item) => {
-    if (moment(item.date).isBefore(moment().startOf("month"))) return;
-
-    if (item.type === "i") earnings += item.amount;
-    else if (item.type === "o") expenses += item.amount;
-  });
-
-  return [earnings, expenses];
-}
 
 function sumWalletsBalances(wallets: Wallet[]): [number, number] {
   let cash = 0,
@@ -121,16 +96,26 @@ const DashboardPage = () => {
   );
 };
 
+/** The current month's cash flow, or undefined while it loads. */
+function useMonthCashFlow() {
+  const transactions = api.useContext().dashboard.transactions.getData();
+
+  return useMemo(
+    () =>
+      transactions &&
+      sumUp(transactions, {
+        from: dayjs().startOf("month").toISOString(),
+        to: dayjs().endOf("month").toISOString(),
+      }),
+    [transactions],
+  );
+}
+
 const Resume = () => {
   const ctx = api.useContext();
-  const transactions = ctx.dashboard.transactions.getData();
   const wallets = ctx.wallets.get.getData();
 
-  const [earnings, expenses] = useMemo(() => {
-    if (!transactions) return [0, 0];
-
-    return getMonthEarningAndExpenses(transactions);
-  }, [transactions]);
+  const { income, expenses } = useMonthCashFlow() ?? { income: 0, expenses: 0 };
 
   const [cash, investments] = useMemo(() => {
     if (!wallets) return [0, 0];
@@ -154,7 +139,7 @@ const Resume = () => {
         <BalanceCard
           icon={<RiArrowLeftDownLine className="w-6 h-6" />}
           text="Entrate"
-          balance={earnings}
+          balance={income}
         />
         <BalanceCard
           icon={<RiArrowRightUpLine className="w-6 h-6" />}
@@ -179,45 +164,7 @@ const Categories: FC<{ className?: string; type?: "in" | "out" }> = ({
   className,
   type = "in",
 }) => {
-  const ctx = api.useContext();
-  const transactions = ctx.dashboard.transactions.getData();
-
-  const categories = useMemo(() => {
-    const categoriesMap = new Map<
-      string,
-      {
-        category: Category;
-        amount: number;
-      }
-    >();
-
-    const from = moment().startOf("month");
-
-    if (transactions) {
-      transactions.forEach((t) => {
-        if (!t.category || t.category.type !== type || from.isAfter(t.date))
-          return;
-
-        if (categoriesMap.has(t.category.id.toString())) {
-          const val = categoriesMap.get(t.category.id.toString());
-          if (!val) return;
-
-          val.amount += t.amount;
-
-          categoriesMap.set(t.category.id.toString(), val);
-        } else {
-          categoriesMap.set(t.category.id.toString(), {
-            category: t.category,
-            amount: t.amount,
-          });
-        }
-      });
-    }
-
-    return [...categoriesMap.values()]
-      .sort((a, b) => b.amount - a.amount)
-      .slice(0, 3);
-  }, [transactions, type]);
+  const categories = useMonthCashFlow()?.categories[type].slice(0, 3) ?? [];
 
   if (categories.length === 0) return null;
 
@@ -231,7 +178,7 @@ const Categories: FC<{ className?: string; type?: "in" | "out" }> = ({
         </div>
 
         <div className="flex-auto flex flex-col justify-center">
-          {categories.map(({ category: { id, type, name }, amount }) => (
+          {categories.map(({ id, name, value }) => (
             <div
               key={id}
               className="flex border-b py-3 space-x-3 items-center last:border-b-0 dark:border-gray-700"
@@ -248,7 +195,7 @@ const Categories: FC<{ className?: string; type?: "in" | "out" }> = ({
                   {name}
                 </span>
                 <span className="text-sm leading-none">
-                  € {amount.toFixed(2)}
+                  € {value.toFixed(2)}
                 </span>
               </div>
             </div>

@@ -8,6 +8,7 @@ import {
   ParsedTransactionDraft,
   parseExcelTransactions,
 } from "~/utils/excelTxImport";
+import { useSaveDialog } from "~/utils/useSaveDialog";
 import { Button as LegacyButton } from "~/components/Button";
 import { ImportTransactionsForm } from "~/components/TransactionDialogs/ImportTransactionsForm";
 import { TransactionsPreviewTable } from "~/components/TransactionDialogs/TransactionsPreviewTable";
@@ -46,28 +47,9 @@ export const ImportTransactionsDialog: React.FC<
   const [numberParsingStyle, setNumberParsingStyle] = useState<"ita" | "eng">(
     "ita",
   );
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const apiContext = api.useContext();
-
-  const bulkCreateMutation = api.transactions.bulkCreate.useMutation({
-    onSuccess: async () => {
-      await Promise.all([
-        apiContext.transactions.getRange.invalidate(),
-        apiContext.wallets.invalidate(),
-        apiContext.dashboard.invalidate(),
-      ]);
-      setIsSubmitting(false);
-      resetState();
-      onOpenChange(false);
-      onCompleted?.();
-    },
-    onError: (err) => {
-      setIsSubmitting(false);
-      setSubmitError(err.message ?? "Errore durante l'importazione");
-    },
-  });
+  const bulkCreateMutation = api.transactions.bulkCreate.useMutation();
 
   const resetState = () => {
     setRawText("");
@@ -80,12 +62,12 @@ export const ImportTransactionsDialog: React.FC<
     setDefaultWalletIdState(wallets.at(0)?.id);
   };
 
-  const handleDialogOpenChange = (next: boolean) => {
-    if (!next) {
-      resetState();
-    }
-    onOpenChange(next);
+  const close = () => {
+    resetState();
+    onOpenChange(false);
   };
+
+  const { save, isSaving, error, dismiss } = useSaveDialog(close);
 
   const handleParse = useCallback(() => {
     const trimmed = rawText.trim();
@@ -138,7 +120,7 @@ export const ImportTransactionsDialog: React.FC<
   );
 
   const isConfirmDisabled =
-    isSubmitting || selectedDrafts.length === 0 || hasInvalidSelected;
+    isSaving || selectedDrafts.length === 0 || hasInvalidSelected;
 
   const mapDraftToInput = (draft: ParsedTransactionDraft): BulkCreateInput => {
     // defensive checks; Confirm button should prevent invalid drafts
@@ -186,7 +168,7 @@ export const ImportTransactionsDialog: React.FC<
     } as BulkCreateInput;
   };
 
-  const handleConfirm = async () => {
+  const handleConfirm = () => {
     setSubmitError(null);
 
     const selected = drafts.filter((d) => d.selected);
@@ -215,12 +197,17 @@ export const ImportTransactionsDialog: React.FC<
       return;
     }
 
-    setIsSubmitting(true);
-    bulkCreateMutation.mutate({ items });
+    save(
+      () => bulkCreateMutation.mutateAsync({ items }),
+      () => {
+        close();
+        onCompleted?.();
+      },
+    );
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleDialogOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => !next && dismiss()}>
       <DialogContent className="max-h-[90vh] max-w-[calc(100vw-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Importa transazioni da Excel</DialogTitle>
@@ -240,9 +227,9 @@ export const ImportTransactionsDialog: React.FC<
             globalWarnings={globalWarnings}
           />
 
-          {submitError && (
+          {(submitError ?? error) && (
             <div className="rounded-md border border-red-500/80 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
-              {submitError}
+              {submitError ?? error}
             </div>
           )}
 
@@ -252,7 +239,7 @@ export const ImportTransactionsDialog: React.FC<
               wallets={wallets}
               categories={categories}
               onDraftsChange={setDrafts}
-              isSubmitting={isSubmitting}
+              isSubmitting={isSaving}
             />
           )}
 
@@ -267,8 +254,8 @@ export const ImportTransactionsDialog: React.FC<
           <LegacyButton
             type="button"
             invert
-            onClick={() => handleDialogOpenChange(false)}
-            disabled={isSubmitting}
+            onClick={dismiss}
+            disabled={isSaving}
           >
             Annulla
           </LegacyButton>
@@ -277,7 +264,7 @@ export const ImportTransactionsDialog: React.FC<
             onClick={handleConfirm}
             disabled={isConfirmDisabled}
           >
-            {isSubmitting
+            {isSaving
               ? "Importazione in corso..."
               : "Conferma importazione"}
           </LegacyButton>

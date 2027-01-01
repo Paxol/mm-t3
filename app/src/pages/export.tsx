@@ -1,25 +1,14 @@
-import { Suspense, useState } from "react";
+import { Suspense, useMemo } from "react";
 import Head from "next/head";
 import { download, generateCsv, mkConfig } from "export-to-csv";
-import { useQuery } from "@tanstack/react-query";
-import dayjs from "dayjs";
-import { atom, useAtom, useAtomValue } from "jotai";
-import Datepicker from "react-tailwindcss-datepicker";
 
 import { api } from "~/utils/api";
-import {
-  CategoryWithTransactions,
-  groupTransacionsByCategory,
-} from "~/utils/groupTransacionsByCategory";
+import { sumUp, type CategoryTotal } from "~/utils/cashFlow";
 import { Button } from "~/components/Button";
 import { Card } from "~/components/Card";
 import { Loader } from "~/components/Loader";
 import { PageLayout } from "~/components/PageLayout";
-
-const dateRangeAtom = atom({
-  startDate: dayjs().startOf("month").toISOString(),
-  endDate: dayjs().endOf("month").toISOString(),
-});
+import { PeriodPicker, usePeriod } from "~/components/Period";
 
 export default function Export() {
   return (
@@ -31,7 +20,9 @@ export default function Export() {
       </Head>
 
       <PageLayout name="Export" protectedPage>
-        <DatePickerCard />
+        <Card className="p-4 mb-4">
+          <PeriodPicker />
+        </Card>
 
         <Suspense fallback={<Loader className="mt-16" />}>
           <ExportContent />
@@ -41,88 +32,33 @@ export default function Export() {
   );
 }
 
-function DatePickerCard() {
-  const [range, setRange] = useAtom(dateRangeAtom);
-  const [nullishRange, setNullishRange] = useState<{
-    startDate: Date | null;
-    endDate: Date | null;
-  }>({
-    startDate: new Date(range.startDate),
-    endDate: new Date(range.endDate),
-  });
-
-  const ctx = api.useContext();
-
-  return (
-    <Card className="p-4 mb-4">
-      <div className="flex-1 dpw">
-        <Datepicker
-          useRange={false}
-          value={nullishRange}
-          i18n="it"
-          separator="→"
-          inputClassName="dark:text-white font-normal"
-          toggleClassName="dark:text-white"
-          displayFormat="DD/MM/YYYY"
-          onChange={(v) => {
-            const startDate = v?.startDate
-              ? dayjs(v.startDate).startOf("day").toDate()
-              : null;
-            const endDate = v?.endDate
-              ? dayjs(v.endDate).endOf("day").toDate()
-              : null;
-
-            if (startDate && endDate) {
-              const startIso = startDate.toISOString();
-              const endIso = endDate.toISOString();
-
-              setRange({
-                startDate: startIso,
-                endDate: endIso,
-              });
-
-              ctx.transactions.getRange.invalidate();
-            }
-
-            setNullishRange({ startDate, endDate });
-          }}
-        />
-      </div>
-    </Card>
-  );
-}
-
 function ExportContent() {
-  const { startDate, endDate } = useAtomValue(dateRangeAtom);
+  const { from, to } = usePeriod();
 
-  const [{ data: transactions }, { data: categories }] = api.useQueries((t) => [
-    t.transactions.getRange({
-      from: startDate,
-      to: endDate,
-    }),
-    t.categories.get(),
-  ]);
-
-  const { data: transactionByCategory } = useQuery({
-    queryKey: ["transactionByCategory", startDate, endDate],
-    queryFn: () => groupTransacionsByCategory(transactions, categories),
-    suspense: true,
+  const { data: transactions } = api.transactions.getRange.useQuery({
+    from,
+    to,
   });
 
-  if (!transactionByCategory) return null;
+  const expenses = useMemo(
+    () => transactions && sumUp(transactions).categories.out,
+    [transactions],
+  );
+
+  if (!expenses) return null;
 
   return (
     <>
       <Button
         onClick={() => {
-          generateFullTransactionsCsv(transactionByCategory.out);
+          generateFullTransactionsCsv(expenses);
         }}
       >
         Export CSV with all transactions grouped by category
       </Button>
       <Button
         onClick={() => {
-          generateTotalsByCategoryCsv(transactionByCategory.out);
+          generateTotalsByCategoryCsv(expenses);
         }}
       >
         Export CSV with the sum of transactions grouped by category
@@ -131,7 +67,7 @@ function ExportContent() {
   );
 }
 
-function generateFullTransactionsCsv(categories: CategoryWithTransactions[]) {
+function generateFullTransactionsCsv(categories: CategoryTotal[]) {
   const toExport = categories.flatMap((category) =>
     category.transactions.map((tx) => ({
       ...tx,
@@ -150,7 +86,7 @@ function downloadCsv(toExport: any) {
   download(csvConfig)(csv);
 }
 
-function generateTotalsByCategoryCsv(categories: CategoryWithTransactions[]) {
+function generateTotalsByCategoryCsv(categories: CategoryTotal[]) {
   const toExport = categories.map((c) => ({
     id: c.id,
     name: c.name,

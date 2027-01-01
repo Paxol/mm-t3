@@ -19,3 +19,14 @@ _Avoid_: Movement, entry
 **Ledger**:
 The record of a user's **Transactions**, and the only thing that changes a **Balance**.
 _Avoid_: Transaction handlers, balance updater
+
+**Cash flow** (UI: _flusso di cassa_):
+Income minus expenses over a span of days, whatever the **Wallets**. Transfers are not part of it, and a **Transaction** counts from the day it is dated.
+_Avoid_: Balance (that is the money in a **Wallet**)
+
+**Saving rate** (UI: _tasso di risparmio_):
+The part of the income that was not spent. The user can leave a category out of it, which changes nothing else.
+
+**Budget** (UI: _budget_):
+The most a user wants to spend on a category in each week, from Monday to Sunday, or in each calendar month.
+_Avoid_: Limit, plan

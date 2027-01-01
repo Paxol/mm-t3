@@ -10,17 +10,18 @@ import {
   RiArrowLeftRightLine,
   RiArrowRightUpLine,
 } from "react-icons/ri";
-import Datepicker from "react-tailwindcss-datepicker";
 import { TransactionWithJoins } from "@paxol/api/src/types";
 import { Category } from "@paxol/db";
 
 import { api } from "~/utils/api";
+import { sumUp } from "~/utils/cashFlow";
 import { Card } from "~/components/Card";
 import { Checkbox } from "~/components/Checkbox";
 import { fabAtom } from "~/components/FabContainer";
 import { Input } from "~/components/Input";
 import { Loader } from "~/components/Loader";
 import { PageLayout } from "~/components/PageLayout";
+import { PeriodPicker, usePeriod } from "~/components/Period";
 import { Transaction } from "~/components/Transaction";
 import { ImportTransactionsDialog } from "~/components/TransactionDialogs/ImportTransactionsDialog";
 import {
@@ -29,15 +30,6 @@ import {
   dialogOpenAtom,
 } from "~/components/TransactionDialogs/TransactionDialogContainer";
 import { cn } from "~/lib/utils";
-
-function sumTransactionsAmount(transactions: TransactionWithJoins[]): number {
-  let somma = 0;
-  transactions.forEach((t) => {
-    const amount = Number(t.amount);
-    somma += t.type === "o" ? -amount : t.type === "i" ? amount : 0;
-  });
-  return somma;
-}
 
 function getDailyTransactionsArray(
   transactions?: TransactionWithJoins[],
@@ -56,29 +48,24 @@ function getDailyTransactionsArray(
   return [...map].sort(([a], [b]) => (b > a ? 1 : -1));
 }
 
+/** A transfer belongs to both its wallets, so one of them is enough to show it. */
+function touchesShownWallet(t: TransactionWithJoins, hidden: Set<string>) {
+  // An empty set hides every wallet
+  if (hidden.size === 0) return false;
+
+  // Older versions could leave a walletTo on expenses: it means nothing there
+  const wallets = t.type === "t" ? [t.wallet, t.walletTo] : [t.wallet];
+
+  // Archived wallets have no checkbox, so they are never among the chosen ones
+  return wallets.some((w) => w?.deleted === false && !hidden.has(w.id));
+}
+
 function applyFilters(
   txs: TransactionWithJoins[] | undefined,
   filters: Filters,
 ) {
   return txs?.filter((t) => {
-    const date = t.date.toISOString();
-
-    if (
-      date < (filters.startDate?.toISOString() ?? "") ||
-      date > (filters.endDate?.toISOString() ?? "")
-    )
-      return false;
-
-    if (
-      filters.wallets &&
-      (filters.wallets.size === 0 || filters.wallets.has(t.walletId ?? ""))
-    )
-      return false;
-    if (
-      t.walletToId &&
-      filters.wallets &&
-      (filters.wallets.size === 0 || filters.wallets?.has(t.walletToId))
-    )
+    if (filters.wallets && !touchesShownWallet(t, filters.wallets))
       return false;
 
     if (t.type === "t" && filters.transfer !== undefined) return false;
@@ -101,7 +88,7 @@ function applyFilters(
     if (filters.text != "") {
       const txt = `${t.description} ${t.amount} ${t.wallet?.name ?? ""}  ${
         t.walletTo?.name ?? ""
-      } ${t.category?.name}`.toLocaleLowerCase();
+      } ${t.category?.name ?? ""}`.toLocaleLowerCase();
       if (!txt.includes(filters.text.toLocaleLowerCase())) return false;
     }
 
@@ -117,7 +104,7 @@ const Transactions: NextPage = () => (
       <link rel="icon" href="/favicon.ico" />
     </Head>
 
-    <PageLayout name="Tansazioni" protectedPage>
+    <PageLayout name="Transazioni" protectedPage>
       <TransactionDialogContainer />
 
       <Filters />
@@ -164,7 +151,7 @@ function mostFrequentCategories(
 }
 
 const TransactionsPage = () => {
-  const { from, to } = useAtomValue(dateRangeAtom);
+  const { from, to } = usePeriod();
   const filters = useAtomValue(filtersAtom);
 
   const [, setFab] = useAtom(fabAtom);
@@ -298,10 +285,7 @@ const DailyTransactions: FC<{
 
   const [open, setOpen] = useState(true);
 
-  const somma = useMemo(
-    () => sumTransactionsAmount(transactions),
-    [transactions],
-  );
+  const { net } = useMemo(() => sumUp(transactions), [transactions]);
 
   const handleTxClick = useCallback(
     (t: TransactionWithJoins) => {
@@ -348,7 +332,7 @@ const DailyTransactions: FC<{
         )}
       >
         <p>{date.split("-").reverse().join("/")}</p>
-        <p>∑ {somma.toFixed(2)}</p>
+        <p>∑ {net.toFixed(2)}</p>
       </div>
 
       <div
@@ -380,17 +364,10 @@ type Unchecked = {
 };
 
 type Filters = {
-  startDate: Date | null;
-  endDate: Date | null;
   text: string;
 } & Unchecked;
 
-const defaultStartDate = dayjs().startOf("month").toDate();
-const defaultEndDate = dayjs().endOf("month").toDate();
-
 const filtersAtom = atom<Filters>({
-  startDate: defaultStartDate,
-  endDate: defaultEndDate,
   text: "",
 
   wallets: undefined,
@@ -399,24 +376,8 @@ const filtersAtom = atom<Filters>({
   transfer: undefined,
 });
 
-const dateRangeAtom = atom((get) => {
-  const filters = get(filtersAtom);
-  return {
-    from: (filters.startDate ?? defaultStartDate).toISOString(),
-    to: (filters.endDate ?? defaultEndDate).toISOString(),
-  };
-});
-
 const Filters = () => {
-  const ctx = api.useContext();
-  const [filters, setFilters] = useAtom(filtersAtom);
   const [showAll, setShowAll] = useState(false);
-
-  useEffect(() => {
-    if (filters.startDate && filters.endDate) {
-      ctx.transactions.getRange.invalidate();
-    }
-  }, [filters.startDate, filters.endDate, ctx]);
 
   const [ref] = useAutoAnimate();
 
@@ -424,28 +385,10 @@ const Filters = () => {
     <Card className="p-4 mb-4">
       <div className="flex space-x-4">
         <div className="flex-1">
-          <Datepicker
-            useRange={false}
-            value={filters}
-            i18n="it"
-            separator="→"
-            inputClassName="relative transition-all duration-300 py-2.5 pl-4 pr-14 w-full border-gray-300 dark:border-slate-600 rounded-lg tracking-wide font-light text-sm placeholder-gray-400 bg-input text-foreground focus:ring disabled:opacity-40 disabled:cursor-not-allowed focus:border-blue-500 focus:ring-blue-500/20 font-normal"
-            toggleClassName="absolute right-0 h-full px-3 text-gray-400 focus:outline-none disabled:opacity-40 disabled:cursor-not-allowed"
-            displayFormat="DD/MM/YYYY"
-            onChange={(v) => {
-              const startDate = v?.startDate
-                ? dayjs(v.startDate).startOf("day").toDate()
-                : null;
-              const endDate = v?.endDate
-                ? dayjs(v.endDate).endOf("day").toDate()
-                : null;
-
-              setFilters((f) => ({ ...f, startDate, endDate }));
-            }}
-          />
+          <PeriodPicker />
         </div>
         <button className="flex-none" onClick={() => setShowAll(!showAll)}>
-          <BsFilter className="text-white w-5 h-5" />
+          <BsFilter className="text-foreground w-5 h-5" />
         </button>
       </div>
 

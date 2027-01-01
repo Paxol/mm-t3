@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { TransactionWithJoins } from "@paxol/api/src/types";
 
-import { CategoryWithTransactions } from "~/utils/groupTransacionsByCategory";
+import type { CashFlow } from "~/utils/cashFlow";
 import { Card } from "~/components/Card";
 import { Doughnut } from "~/components/Doughnut";
 import { Transaction } from "~/components/Transaction";
@@ -10,17 +10,14 @@ import { Transaction } from "~/components/Transaction";
 type InOut = "in" | "out";
 
 export const TransactionsPerCategoryCard: React.FC<{
-  transactionByCategory: {
-    in: CategoryWithTransactions[];
-    out: CategoryWithTransactions[];
-  };
-}> = ({ transactionByCategory }) => {
+  categories: CashFlow["categories"];
+}> = ({ categories }) => {
   const [listContainerRef] = useAutoAnimate();
 
   const [transactionType, setTransactionType] = useState<InOut>("in");
   const [openCategory, setOpenCategory] = useState<string | null>(null);
 
-  const data = transactionByCategory[transactionType];
+  const data = categories[transactionType];
   const sum = useMemo(
     () => data.reduce((acc, item) => acc + item.value, 0),
     [data],

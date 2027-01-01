@@ -1,22 +1,24 @@
-import React, { Suspense, useEffect, useMemo } from "react";
+import React, {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import type { NextPage } from "next";
 import Head from "next/head";
-import { useAtom, useSetAtom } from "jotai";
-import moment from "moment";
+import { useAtom } from "jotai";
 import { TransactionWithJoins } from "@paxol/api/src/types";
 import { Budget, Category } from "@paxol/db";
 
 import { api } from "~/utils/api";
+import { budgetPeriod } from "~/utils/budgetPeriod";
+import { sumUp } from "~/utils/cashFlow";
+import { useToday } from "~/utils/useToday";
 import { BudgetCard } from "~/components/BudgetCard";
 import { AddBudgetDialog } from "~/components/BudgetDialogs/AddBudgetDialog";
-import {
-  BudgetDetailsDialog,
-  ShowBudgetDetailsAtom,
-} from "~/components/BudgetDialogs/BudgetDetailsDialog";
-import {
-  EditBudgetDialog,
-  EditBudgetItemAtom,
-} from "~/components/BudgetDialogs/EditBudgetDialog";
+import { BudgetDetailsDialog } from "~/components/BudgetDialogs/BudgetDetailsDialog";
+import { EditBudgetDialog } from "~/components/BudgetDialogs/EditBudgetDialog";
 import { fabAtom } from "~/components/FabContainer";
 import { Loader } from "~/components/Loader";
 import { PageLayout } from "~/components/PageLayout";
@@ -56,19 +58,28 @@ const BudgetsPage = () => {
   const getQuery = api.budgets.get.useQuery();
   const categoryIds = getQuery.data?.map((b) => b.categoryId);
 
+  const today = useToday();
+  const week = budgetPeriod("WEEKLY", today);
+  const month = budgetPeriod("MONTHLY", today);
+
+  // The week can start before the month, or end after it
   const txsQuery = api.transactions.getRange.useQuery({
     categories: categoryIds,
-    from: moment().startOf("month").toISOString(),
-    to: moment().endOf("month").toISOString(),
+    from: week.from < month.from ? week.from : month.from,
+    to: week.to > month.to ? week.to : month.to,
   });
 
   const budgetsWithValues = useMemo(
-    () => mapBudgetValues(getQuery.data, txsQuery.data),
-    [getQuery.data, txsQuery.data],
+    () => mapBudgetValues(today, getQuery.data, txsQuery.data),
+    [today, getQuery.data, txsQuery.data],
   );
 
-  const setEditing = useSetAtom(EditBudgetItemAtom);
-  const setDetailsItem = useSetAtom(ShowBudgetDetailsAtom);
+  const [editOpen, setEditOpen] = useState(false);
+  const [toEdit, setToEdit] = useState<BudgetWithCategory>();
+  const closeEdit = useCallback(() => setEditOpen(false), []);
+
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [toShow, setToShow] = useState<BudgetWithCategory>();
 
   return (
     <>
@@ -81,10 +92,12 @@ const BudgetsPage = () => {
             type={el.type}
             value={el.value}
             onEditClick={() => {
-              setEditing(el);
+              setToEdit(el);
+              setEditOpen(true);
             }}
             onDetailsClick={() => {
-              setDetailsItem(el);
+              setToShow(el);
+              setDetailsOpen(true);
             }}
           />
         ))}
@@ -92,40 +105,29 @@ const BudgetsPage = () => {
         <AddBudgetDialog />
       </div>
 
-      <EditBudgetDialog />
-      <BudgetDetailsDialog />
+      <EditBudgetDialog item={toEdit} open={editOpen} onClose={closeEdit} />
+      <BudgetDetailsDialog
+        item={toShow}
+        open={detailsOpen}
+        onClose={() => setDetailsOpen(false)}
+      />
     </>
   );
 };
 
 const mapBudgetValues = (
+  today: string,
   budgets?: BudgetWithCategory[],
   transactions?: TransactionWithJoins[],
 ) => {
   if (!budgets || !transactions) return;
 
-  const monthlySum = new Map<string, number>();
-  const weeklySum = new Map<string, number>();
-
-  const currentWeek = moment().startOf("week");
-
-  for (const tx of transactions) {
-    if (!tx.categoryId) continue;
-
-    if (currentWeek.isSameOrBefore(tx.date)) {
-      const current = weeklySum.get(tx.categoryId) ?? 0;
-      weeklySum.set(tx.categoryId, current + tx.amount);
-    }
-
-    const current = monthlySum.get(tx.categoryId) ?? 0;
-    monthlySum.set(tx.categoryId, current + tx.amount);
-  }
+  const spent = (type: Budget["type"]) =>
+    sumUp(transactions, budgetPeriod(type, today)).categories.out;
+  const byType = { WEEKLY: spent("WEEKLY"), MONTHLY: spent("MONTHLY") };
 
   return budgets.map((b) => ({
     ...b,
-    value:
-      b.type === "MONTHLY"
-        ? monthlySum.get(b.categoryId) ?? 0
-        : weeklySum.get(b.categoryId) ?? 0,
+    value: byType[b.type].find((c) => c.id === b.categoryId)?.value ?? 0,
   }));
 };

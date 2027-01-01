@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import type { NextPage } from "next";
 import Head from "next/head";
 import dayjs from "dayjs";
@@ -6,6 +6,7 @@ import { useSetAtom } from "jotai";
 import { MdDeleteOutline } from "react-icons/md";
 
 import { api, type RouterOutputs } from "~/utils/api";
+import { useSaveDialog } from "~/utils/useSaveDialog";
 import { AddApiKeyDialog } from "~/components/ApiKeyDialogs/AddApiKeyDialog";
 import { DeleteApiKeyDialog } from "~/components/ApiKeyDialogs/DeleteApiKeyDialog";
 import { Card } from "~/components/Card";
@@ -61,6 +62,9 @@ const ApiKeysList = () => {
 
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [toDelete, setToDelete] = useState<ApiKey>();
+  const deleteDialog = useSaveDialog(
+    useCallback(() => setDeleteOpen(false), []),
+  );
 
   return (
     <>
@@ -113,12 +117,12 @@ const ApiKeysList = () => {
         })}
       </ul>
 
-      <Dialog open={deleteOpen} onClose={() => setDeleteOpen(false)}>
+      <Dialog open={deleteOpen} onClose={deleteDialog.dismiss}>
         {toDelete && (
           <DeleteApiKeyDialog
             id={toDelete.id}
             name={getName(toDelete)}
-            onClose={() => setDeleteOpen(false)}
+            dialog={deleteDialog}
           />
         )}
       </Dialog>

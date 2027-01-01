@@ -1,21 +1,32 @@
 import { useMemo } from "react";
+import dayjs from "dayjs";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 import { TransactionWithJoins } from "@paxol/api/src/types";
 
+import { runningTotals } from "~/utils/cashFlow";
+import type { Period } from "~/components/Period";
 import {
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
 } from "~/components/ui/chart";
 
-export function MontlyGraph(props: {
+type MontlyGraphProps = {
   data: TransactionWithJoins[];
-  start: moment.Moment;
-  middle: moment.Moment;
-  end: moment.Moment;
+  current: Period;
+  previous: Period;
   budget: number;
-}) {
+};
+
+export function MontlyGraph(props: MontlyGraphProps) {
   const data = useChartData(props);
+
+  // A line needs two points: on the first day of a period, draw a dot instead.
+  // Without animation, as recharts can leave the dot hidden waiting for its end
+  const dotIfOneDay = (line: "current" | "previous") =>
+    data.filter((day) => day[line] !== undefined).length === 1
+      ? { dot: true, isAnimationActive: false }
+      : { dot: false };
 
   return (
     <ChartContainer
@@ -66,9 +77,7 @@ export function MontlyGraph(props: {
           dataKey="current"
           stroke="#fb2c36"
           strokeWidth={2}
-          dot={false}
-          // dot={{ r: 4 }}
-          // activeDot={{ r: 6 }}
+          {...dotIfOneDay("current")}
         />
 
         {/* Budget line (dotted) */}
@@ -88,65 +97,30 @@ export function MontlyGraph(props: {
           stroke="#e88c30"
           strokeWidth={2}
           strokeDasharray="3 3"
-          dot={false}
+          {...dotIfOneDay("previous")}
         />
       </LineChart>
     </ChartContainer>
   );
 }
 
-function useChartData(props: {
-  data: TransactionWithJoins[];
-  start: moment.Moment;
-  middle: moment.Moment;
-  end: moment.Moment;
-  budget: number;
-}) {
-  const data = useMemo(() => {
-    const firstPeriodDays = props.middle.diff(props.start, "days");
-    const lastPeriodDays = props.end.diff(props.middle, "days");
+function useChartData({ data, current, previous, budget }: MontlyGraphProps) {
+  return useMemo(() => {
+    const currentTotals = runningTotals(data, current);
+    const previousTotals = runningTotals(data, previous);
 
-    const days = Math.max(firstPeriodDays, lastPeriodDays);
-
-    const firstPeriodTransactions = props.data.filter((t) =>
-      props.middle.isAfter(t.date),
-    );
-    const lastPeriodTransactions = props.data.filter((t) =>
-      props.middle.isSameOrBefore(t.date),
-    );
-
-    const data = [] as {
-      day: number;
-      previous: number;
-      current: number;
-      budget: number;
-    }[];
-
-    for (let i = 0; i < days; i++) {
-      const dateFirst = props.start.clone().add(i, "days");
-      const dateLast = props.middle.clone().add(i, "days");
-      let firstPeriodTransactionAmount = firstPeriodTransactions
-        .filter((t) => dateFirst.isSame(t.date, "day"))
-        .reduce((a, b) => a + b.amount, 0);
-      let lastPeriodTransactionAmount = lastPeriodTransactions
-        .filter((t) => dateLast.isSame(t.date, "day"))
-        .reduce((a, b) => a + b.amount, 0);
-
-      if (i > 0) {
-        firstPeriodTransactionAmount += data.at(i - 1)?.previous ?? 0;
-        lastPeriodTransactionAmount += data.at(i - 1)?.current ?? 0;
-      }
-
-      data.push({
+    // Each line ends with its period, or today
+    return Array.from(
+      { length: Math.max(daysIn(current), daysIn(previous)) },
+      (_, i) => ({
         day: i + 1,
-        previous: firstPeriodTransactionAmount,
-        current: lastPeriodTransactionAmount,
-        budget: props.budget,
-      });
-    }
-
-    return data;
-  }, [props.data, props.start, props.middle, props.end, props.budget]);
-
-  return data;
+        previous: previousTotals[i]?.expenses,
+        current: currentTotals[i]?.expenses,
+        budget,
+      }),
+    );
+  }, [data, current, previous, budget]);
 }
+
+// `to` is the last instant of the period, not the start of the next one
+const daysIn = ({ from, to }: Period) => dayjs(to).diff(from, "day") + 1;

@@ -72,7 +72,7 @@ export const BudgetForm: FC<PropsWithChildren<BudgetFormProps>> = ({
         <Input
           {...register("amount", { required: true, valueAsNumber: true })}
           type="number"
-          min={0}
+          min={0.01}
           step=".01"
         />
       </div>
