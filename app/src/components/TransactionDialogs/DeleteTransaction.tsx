@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect } from "react";
+import React, { useCallback } from "react";
 import { Dialog } from "@headlessui/react";
 import { useAtom } from "jotai";
 
@@ -16,14 +16,14 @@ export type DeleteTransactionData = {
 
 export const DeleteTransaction: React.FC<DeleteTransactionData> = (data) => {
   const apiContext = api.useContext();
-  const { status, mutate } = api.transactions.delete.useMutation();
   const [, setDialogOpen] = useAtom(dialogOpenAtom);
-
-  useEffect(() => {
-    if (status === "success") {
+  const { status, mutate } = api.transactions.delete.useMutation({
+    onSuccess: () => {
       setDialogOpen(false);
       apiContext.transactions.getRange.invalidate();
-    }
+      apiContext.wallets.invalidate();
+      apiContext.dashboard.invalidate();
+    },
   });
 
   const handleDelete = useCallback(() => mutate(data.id), [mutate, data.id]);

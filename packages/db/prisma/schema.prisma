@@ -141,9 +141,13 @@ model User {
 }
 
 model ApiKey {
-  token      String   @id @unique
-  userId     String
-  expires    DateTime
+  // SHA-256 of the key, see packages/auth/src/api-key.ts (older rows hold the plain key)
+  token   String   @id @unique
+  // Not @unique: `prisma db push` would refuse to add it without --accept-data-loss
+  id      String   @default(dbgenerated("gen_random_uuid()"))
+  name    String?
+  userId  String
+  expires DateTime
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

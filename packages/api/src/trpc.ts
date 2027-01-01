@@ -23,6 +23,8 @@ import { prisma } from "@paxol/db";
  */
 type CreateContextOptions = {
   session: Session | null;
+  /** True when the request was authenticated with an API key */
+  viaApiKey: boolean;
 };
 
 /**
@@ -37,6 +39,7 @@ type CreateContextOptions = {
 const createInnerTRPCContext = (opts: CreateContextOptions) => {
   return {
     session: opts.session,
+    viaApiKey: opts.viaApiKey,
     prisma,
   };
 };
@@ -53,6 +56,7 @@ export const createTRPCContext = async (opts: CreateNextContextOptions) => {
 
   // Get the session from the server using the unstable_getServerSession wrapper function
   let session = await getServerSession({ req, res });
+  let viaApiKey = false;
 
   // If user is not authenticated, try to get API key from header or query
   if (!session?.user.id) {
@@ -63,11 +67,13 @@ export const createTRPCContext = async (opts: CreateNextContextOptions) => {
         expires: new Date(Date.now() + 2592000000).toISOString(), // Now + 30 days
         user
       }
+      viaApiKey = true;
     }
   }
 
   return createInnerTRPCContext({
     session,
+    viaApiKey,
   });
 };
 
@@ -132,3 +138,18 @@ const enforceUserIsAuthed = t.middleware(({ ctx, next }) => {
  * @see https://trpc.io/docs/procedures
  */
 export const protectedProcedure = t.procedure.use(enforceUserIsAuthed);
+
+/**
+ * Protected procedure that also rejects requests authenticated with an API key
+ *
+ * Use this for account management, so that a leaked key can't be used to create
+ * other keys or to revoke the existing ones
+ */
+export const browserSessionProcedure = protectedProcedure.use(
+  ({ ctx, next }) => {
+    if (ctx.viaApiKey) {
+      throw new TRPCError({ code: "FORBIDDEN" });
+    }
+    return next();
+  },
+);
