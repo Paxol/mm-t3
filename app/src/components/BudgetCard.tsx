@@ -54,7 +54,15 @@ export const BudgetCard: FC<BudgetProps> = ({
             {value.toFixed(2)} / {amount.toFixed(2)} €
           </div>
         </div>
-        <TwButton variant="secondary" size="roundicon" onClick={onEditClick}>
+        <TwButton
+          variant="secondary"
+          size="roundicon"
+          onClick={(e) => {
+            // The card itself opens the details
+            e.stopPropagation();
+            onEditClick?.();
+          }}
+        >
           <MdOutlineEdit className="h-4 w-4" />
         </TwButton>
       </div>

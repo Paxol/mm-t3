@@ -117,7 +117,7 @@ const Transactions: NextPage = () => (
       <link rel="icon" href="/favicon.ico" />
     </Head>
 
-    <PageLayout name="Tansazioni" protectedPage>
+    <PageLayout name="Transazioni" protectedPage>
       <TransactionDialogContainer />
 
       <Filters />

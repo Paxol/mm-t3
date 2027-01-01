@@ -1,21 +1,16 @@
 import { FC } from "react";
 
 import { api } from "~/utils/api";
+import type { SaveDialog } from "~/utils/useSaveDialog";
 import { DialogTitle } from "../Dialog";
-import { TwButton } from "../TwButton";
+import { SaveDialogFooter } from "../SaveDialogFooter";
 
 export const DeleteApiKeyDialog: FC<{
   id: string;
   name: string;
-  onClose: () => void;
-}> = ({ id, name, onClose }) => {
-  const ctx = api.useContext();
-  const remove = api.apiKeys.delete.useMutation({
-    onSuccess: () => {
-      ctx.apiKeys.get.invalidate();
-      onClose();
-    },
-  });
+  dialog: SaveDialog;
+}> = ({ id, name, dialog }) => {
+  const remove = api.apiKeys.delete.useMutation();
 
   return (
     <div className="text-black dark:text-white">
@@ -28,25 +23,12 @@ export const DeleteApiKeyDialog: FC<{
         applicazioni che la usano non potranno più accedere ai tuoi dati.
       </p>
 
-      {remove.isError && (
-        <p role="alert" className="mt-2">
-          Si è verificato un errore, riprova
-        </p>
-      )}
-
-      <div className="flex items-center justify-end gap-2 mt-4">
-        <TwButton variant="secondary" type="button" onClick={onClose}>
-          Annulla
-        </TwButton>
-        <TwButton
-          variant="destructive"
-          type="button"
-          disabled={remove.isLoading}
-          onClick={() => remove.mutate(id)}
-        >
-          Elimina
-        </TwButton>
-      </div>
+      <SaveDialogFooter
+        dialog={dialog}
+        label="Elimina"
+        destructive
+        onConfirm={() => dialog.save(() => remove.mutateAsync(id))}
+      />
     </div>
   );
 };
