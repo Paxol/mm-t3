@@ -77,6 +77,12 @@ pnpm db:push
 pnpm dev
 ```
 
+## API Keys
+
+Users can create and revoke their API keys from the profile menu, under "Chiavi API". Requests to the tRPC API (`/api/trpc`) are authenticated by sending the key in the `Authorization: Bearer <key>` header.
+
+Only a hash of each key is stored, so a key can be read only when it is created.
+
 ## Deployment
 
 ### Docker

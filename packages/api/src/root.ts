@@ -1,3 +1,4 @@
+import { apiKeysRouter } from "./router/apiKeys";
 import { authRouter } from "./router/auth";
 import { budgetsRouter } from "./router/budgets";
 import { categoriesRouter } from "./router/categories";
@@ -13,6 +14,7 @@ export const appRouter = createTRPCRouter({
   budgets: budgetsRouter,
   transactions: transactionsRouter,
   wallets: walletsRouter,
+  apiKeys: apiKeysRouter,
   auth: authRouter,
   health: healthRouter,
 });
